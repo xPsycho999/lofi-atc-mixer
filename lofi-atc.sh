@@ -42,12 +42,8 @@ declare -A AMBIENCE_STREAMS
 declare -A ATC_STREAMS=(
     ["🇺🇸 Los Angeles (LAX Tower)"]="http://d.liveatc.net/klax_twr"
     ["🇺🇸 New York (JFK Tower)"]="http://d.liveatc.net/kjfk_twr"
-    ["🇺🇸 Chicago (ORD Tower)"]="http://d.liveatc.net/kord_twr"
     ["🇺🇸 Atlanta (ATL Tower)"]="http://d.liveatc.net/katl_twr"
     ["🇺🇸 San Francisco (SFO Tower)"]="http://d.liveatc.net/ksfo_twr"
-    ["🇨🇦 Toronto (YYZ Tower)"]="http://d.liveatc.net/cyyz_twr"
-    ["🇦🇺 Sydney (SYD Tower)"]="http://d.liveatc.net/yssy_twr"
-    ["🇮🇪 Dublin (DUB Tower)"]="http://d.liveatc.net/eidw_twr"
 )
 
 if [ "$LANG_SEL" == "de" ]; then
@@ -74,15 +70,15 @@ if [ "$LANG_SEL" == "de" ]; then
     T_SESSION_STATS="⏱️  Gehört: %d Minuten"
 
     MUSIC_STREAMS=(
-        ["🎧 Lofi Girl (Klassiker)"]="https://www.youtube.com/watch?v=jfKfPfyJRdk"
+        ["🎧 Lofi Girl (Klassiker)"]="https://www.youtube.com/@LofiGirl/live"
         ["🌃 Synthwave / Retrowave"]="https://www.youtube.com/watch?v=4xDzrJKXOOY"
         ["🎷 Chillhop Radio"]="https://www.youtube.com/watch?v=5yx6BWlEVcY"
-        ["☕ Jazz / Bossa Nova"]="https://www.youtube.com/watch?v=HuFYqnbVbzY"
+        ["☕ Jazz / Bossa Nova"]="https://www.youtube.com/watch?v=nOa1kTGU5pU"
     )
     AMBIENCE_STREAMS=(
         ["🚫 Keine (Stumm)"]="NONE"
         ["🌧️ Sanfter Regen"]="https://www.youtube.com/watch?v=PhDPj2sfKm0"
-        ["✈️ Flugzeug Kabine"]="https://www.youtube.com/watch?v=co7KgV2edGk"
+        ["✈️ Flugzeug Kabine"]="https://www.youtube.com/watch?v=co7KgV2edvI"
     )
 else
     # English UI Texts
@@ -108,15 +104,15 @@ else
     T_SESSION_STATS="⏱️  Listened: %d minutes"
 
     MUSIC_STREAMS=(
-        ["🎧 Lofi Girl (Classic)"]="https://www.youtube.com/watch?v=jfKfPfyJRdk"
+        ["🎧 Lofi Girl (Classic)"]="https://www.youtube.com/@LofiGirl/live"
         ["🌃 Synthwave / Retrowave"]="https://www.youtube.com/watch?v=4xDzrJKXOOY"
         ["🎷 Chillhop Radio"]="https://www.youtube.com/watch?v=5yx6BWlEVcY"
-        ["☕ Jazz / Bossa Nova"]="https://www.youtube.com/watch?v=HuFYqnbVbzY"
+        ["☕ Jazz / Bossa Nova"]="https://www.youtube.com/watch?v=nOa1kTGU5pU"
     )
     AMBIENCE_STREAMS=(
         ["🚫 None (Mute)"]="NONE"
         ["🌧️ Soft Rain"]="https://www.youtube.com/watch?v=PhDPj2sfKm0"
-        ["✈️ Airplane Cabin"]="https://www.youtube.com/watch?v=co7KgV2edGk"
+        ["✈️ Airplane Cabin"]="https://www.youtube.com/watch?v=co7KgV2edvI"
     )
 fi
 
@@ -599,6 +595,10 @@ EOF
         fail_music=0
         fail_atc=0
         fail_amb=0
+        retry_music=0
+        retry_atc=0
+        retry_amb=0
+        MAX_RETRIES=3
         while true; do
             s_m=$(get_status_raw "$SOCK_MUSIC")
             s_a=$(get_status_raw "$SOCK_ATC")
@@ -609,15 +609,27 @@ EOF
 
             r_m=0; r_a=0; r_amb=0
 
-            if [[ "$s_m" == *FAIL* ]]; then ((fail_music++)); else fail_music=0; fi
-            if (( fail_music >= RESTART_THRESHOLD )); then r_m=1; fail_music=0; fi
+            if (( retry_music >= MAX_RETRIES )); then
+                s_m="\e[1;31m[DEAD]\e[0m"
+            else
+                if [[ "$s_m" == *FAIL* ]]; then ((fail_music++)); else fail_music=0; retry_music=0; fi
+                if (( fail_music >= RESTART_THRESHOLD )); then r_m=1; fail_music=0; ((retry_music++)); fi
+            fi
 
-            if [[ "$s_a" == *FAIL* ]]; then ((fail_atc++)); else fail_atc=0; fi
-            if (( fail_atc >= RESTART_THRESHOLD )); then r_a=1; fail_atc=0; fi
+            if (( retry_atc >= MAX_RETRIES )); then
+                s_a="\e[1;31m[DEAD]\e[0m"
+            else
+                if [[ "$s_a" == *FAIL* ]]; then ((fail_atc++)); else fail_atc=0; retry_atc=0; fi
+                if (( fail_atc >= RESTART_THRESHOLD )); then r_a=1; fail_atc=0; ((retry_atc++)); fi
+            fi
 
             if [[ "$AMB_URL" != "NONE" ]]; then
-                if [[ "$s_amb" == *FAIL* ]]; then ((fail_amb++)); else fail_amb=0; fi
-                if (( fail_amb >= RESTART_THRESHOLD )); then r_amb=1; fail_amb=0; fi
+                if (( retry_amb >= MAX_RETRIES )); then
+                    s_amb="\e[1;31m[DEAD]\e[0m"
+                else
+                    if [[ "$s_amb" == *FAIL* ]]; then ((fail_amb++)); else fail_amb=0; retry_amb=0; fi
+                    if (( fail_amb >= RESTART_THRESHOLD )); then r_amb=1; fail_amb=0; ((retry_amb++)); fi
+                fi
             fi
 
             cat <<EOF > "$FILE_STATUS"
